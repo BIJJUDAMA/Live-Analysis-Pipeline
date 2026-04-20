@@ -82,7 +82,15 @@ class ResearchWorker:
         block_id = analysis_data.get("block_id")
         logger.info(f"ResearchWorker: Researching block {block_id}...")
 
-        prompt = prompt_manager.get_research_prompt(analysis_text)
+        # Dedicated persona for research to avoid "no transcript" errors
+        persona = (
+            "You are a Senior Clinical Research Scientist. "
+            "Your task is to identify medical context and clinical guidelines relevant to this clinical analysis summary. "
+            "Focus on: guideline-directed medical therapy (GDMT), hemodynamic norms, and drug contraindications. "
+            "Provide evidence-based insights using Google Search."
+        )
+        
+        full_prompt = f"{persona}\n\nANALYSIS SUMMARY TO RESEARCH:\n{analysis_text}"
 
         # Configure Google Search tool
         google_search_tool = types.Tool(
@@ -91,8 +99,8 @@ class ResearchWorker:
 
         try:
             response = await self.client.aio.models.generate_content(
-                model="gemini-3.1-flash-lite-preview", # Using latest flash for search capabilities
-                contents=prompt,
+                model="gemini-3.1-flash-lite-preview", 
+                contents=full_prompt,
                 config=types.GenerateContentConfig(
                     tools=[google_search_tool],
                     temperature=0.3,

@@ -130,6 +130,10 @@ async def sse_endpoint():
             history_verdicts = await r.lrange("verdict_history", 0, -1)
             for verdict_json in reversed(history_verdicts):
                 yield f"event: verdict\ndata: {verdict_json}\n\n"
+
+            history_personas = await r.lrange("persona_history", 0, -1)
+            for persona_json in reversed(history_personas):
+                yield f"event: prompt_update\ndata: {persona_json}\n\n"
                 
             history_chunks = await r.lrange("chunk_history", 0, 5)
             for chunk_json in reversed(history_chunks):

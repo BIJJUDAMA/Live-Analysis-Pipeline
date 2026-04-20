@@ -46,7 +46,7 @@ class VerdictWorker:
 
     async def _run_loop(self):
         pubsub = self._redis.pubsub()
-        await pubsub.subscribe("transcript_blocks", "block_analysis", "block_research", "block_skepticism")
+        await pubsub.subscribe("block_events", "block_analysis", "block_research", "block_skepticism")
         
         async for message in pubsub.listen():
             if not self.active: break
@@ -56,24 +56,19 @@ class VerdictWorker:
                 channel = message['channel']
                 data = json.loads(message['data'])
                 
-                # transcript_blocks uses a different ID format, need to normalize
                 block_id = data.get("block_id")
-                if not block_id and channel == "transcript_blocks":
-                    # Let's derive block_id or skip if we can't. 
-                    # The other workers just process the block text
-                    pass 
+                if not block_id and channel == "block_events":
+                    # For simplicity, if we don't have block_id, we generate one from start_ts (like other workers)
+                    if "start_ts" in data:
+                        block_id = f"block_{int(data['start_ts'])}"
                 
-                # For simplicity, if we don't have block_id, we generate one from start_ts (like other workers)
-                if not block_id and "start_ts" in data:
-                    block_id = f"block_{int(data['start_ts'])}"
-
                 if not block_id:
                     continue
 
                 if block_id not in self._pending_data:
                     self._pending_data[block_id] = {}
                 
-                if channel == "transcript_blocks":
+                if channel == "block_events":
                     self._pending_data[block_id]["transcript"] = data.get("content", "")
                 elif channel == "block_analysis":
                     self._pending_data[block_id]["analysis"] = data.get("analysis", "")
@@ -127,6 +122,9 @@ class VerdictWorker:
             "conflicts": [],
             "new_insights": [],
             "confidence_score": 0.0,
+            "accuracy_score": 0.0,
+            "completeness_score": 0.0,
+            "safety_score": 0.0,
             "iteration": 1,
             "max_iterations": 3,
             "agent_persona": persona,
@@ -142,11 +140,27 @@ class VerdictWorker:
             iters = final_state.get('iteration', 1)
             raw_text = final_state.get('current_consensus', '')
             
-            verdict_text = f"**Final Confidence Score:** {score:.2f} *(Converged in {iters-1} iterations)*\n\n{raw_text}"
+            acc = final_state.get('accuracy_score', 0)
+            comp = final_state.get('completeness_score', 0)
+            safe = final_state.get('safety_score', 0)
+            
+            verdict_text = (
+                f"**Final Confidence Score:** {score:.2f} *(Converged in {iters-1} iterations)*\n\n"
+                f"{raw_text}\n\n"
+                f"---\n"
+                f"**Clinical Audit Breakdown:**\n"
+                f"- Accuracy: {acc:.2f} | Completeness: {comp:.2f} | Safety: {safe:.2f}"
+            )
             
             payload = {
                 "block_id": block_id,
                 "verdict": verdict_text,
+                "metrics": {
+                    "accuracy": acc,
+                    "completeness": comp,
+                    "safety": safe,
+                    "final": score
+                },
                 "ts": time.time(),
                 "type": "verdict_event"
             }
@@ -154,6 +168,8 @@ class VerdictWorker:
             # Must run async publish within sync context
             async def _pub():
                 await self._redis.publish("block_verdict", json.dumps(payload))
+                await self._redis.lpush("verdict_history", json.dumps(payload))
+                await self._redis.ltrim("verdict_history", 0, 19)
                 logger.info(f"VerdictWorker: Graph Verdict published to Redis for {block_id}.")
             
             asyncio.run_coroutine_threadsafe(_pub(), loop)

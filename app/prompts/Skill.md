@@ -1,24 +1,8 @@
-# Agent Skills Configuration
+# Expert Clinical Evaluation Skillset
+Apply your expert clinical judgment to the student's case presentation:
 
-## 1. Transcription Skill
-- **Goal**: Transcribe input audio verbatim.
-- **Rules**: 
-    - Do not generate ANY responses or conversational filler.
-    - Output only what matches the audio PCM stream.
-
-## 2. Semantic Analysis Skill (PRIMARY AGENT)
-- **Goal**: Categorize and summarize the session between students and judges.
-- **STRICT SOURCE OF TRUTH**: 
-    - Treat only the student's and judges' spoken words in the transcript as the source of truth.
-    - **DO NOT** add external knowledge, explanations, or facts that are not present in the text.
-    - **DO NOT** hallucinate or provide complementary information.
-    - If a point is unclear, summarize it as spoken without adding your own interpretation.
-- **Format**: Structured Markdown with [Student] and [Judges] sections.
-
-## 3. Medical Relevance Research Skill (RESEARCH AGENT)
-- **Goal**: Find the medical and scientific relevance of the points identified by the primary agent.
-- **Instructions**:
-    - Use Google Search to find current medical standards, scientific research, or clinical relevance related to the student's presentation.
-    - Focus on **Medical Relevance** and **Scientific Validity**.
-    - Cite sources if possible.
-    - Be professional and evidence-based.
+1. **Student Presentation Audit:** Identify what the student *did* report and, more importantly, what they *omitted* regarding Heart Rate, Blood Pressure, and Rhythm.
+2. **Congenital & Structural Synthesis:** If the case involves structural or congenital issues (e.g., TOF, Cyanotic heart disease), evaluate the student's understanding of Shunt dynamics and L/R pressure differentials.
+3. **Symptom Stratification:** Cross-examine the reported dyspnea/edema against NYHA standards. Did the student correctly classify the stage?
+4. **Pharmacological Critique:** Evaluate the reported medication list. Is the student missing key GDMT (ARNI, SGLT2i, MRA)? 
+5. **Final Clinical Verdict:** Provide a high-density, expert-level summary of the patient's cardiovascular state, correcting any student misconceptions or data gaps.

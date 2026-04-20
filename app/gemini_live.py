@@ -5,7 +5,7 @@ import os
 import time
 from typing import Optional, List
 from google import genai
-from google.genai import types
+from google.genai import types, errors
 from prompt_manager import prompt_manager
 from meta_orchestrator import meta_orchestrator
 
@@ -106,7 +106,7 @@ class GeminiLiveSession:
         await self._redis.ltrim("block_history", 0, 19)
         
         # Trigger Meta-Orchestrator to dynamic update prompts for following blocks/analysis
-        asyncio.create_task(meta_orchestrator.orchestrate_block(combined_text))
+        asyncio.create_task(meta_orchestrator.orchestrate_block(combined_text, block_id))
 
         self._current_block_text = []
         self._block_start_time = time.time()
@@ -153,8 +153,12 @@ class GeminiLiveSession:
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                logger.error(f"GeminiLive: Session error — {e}. Reconnecting in 2s...")
-                await asyncio.sleep(2)
+                # Code 1000 = normal closure from refresh_session() — not a real error
+                if "1000" in str(e):
+                    logger.info("GeminiLive: Session reconnecting after refresh...")
+                else:
+                    logger.error(f"GeminiLive: Session error — {e}. Reconnecting in 2s...")
+                    await asyncio.sleep(2)
             finally:
                 self.session = None
                 if self._redis:
@@ -194,9 +198,9 @@ class GeminiLiveSession:
                             await self._handle_incoming_text(t, speaker="USER")
             logger.info("GeminiLive: Receive loop finished.")
         except errors.APIError as e:
-            # Check if it's just a normal closure (1000)
+            # Code 1000 = normal WebSocket close (e.g. triggered by refresh_session)
             if "1000" in str(e):
-                logger.info("GeminiLive: Session closed normally (1000).")
+                logger.info("GeminiLive: Session closed normally (1000). Reconnecting...")
             elif self.active:
                 logger.error(f"GeminiLive: Receive loop API error — {e}")
                 raise e
@@ -227,27 +231,20 @@ class GeminiLiveSession:
         logger.info("GeminiLive: Clean disconnect.")
 
     async def refresh_session(self):
-        """Trigger a reconnection to apply new system instructions."""
+        """Trigger a graceful reconnection to apply new system instructions.
+        
+        We close the inner session object so the existing while-loop in
+        _run_session() naturally exits the `async with` block, re-reads the
+        updated prompts from Agent.md / Skill.md, and reconnects.  This avoids
+        cancelling the outer task (which caused the NameError / duplicate-task bugs).
+        """
         if not self.active:
             return
         logger.info("GeminiLive: Refreshing session for prompt update...")
-        # We don't set self.active=False because we want the while loop to continue
-        # Just cancel the individual connection tasks to trigger a reconnect in the main loop
-        if self._task:
-            # We can't easily cancel just the inner loop from outside without more structure,
-            # but we can close the session if it exists.
-            if self.session:
-                # Closing the session context manager should trigger an exception in the loops
-                # which will be caught by the while loop and cause a reconnect.
-                try:
-                    # Accessing the underlying websocket/connection to close it
-                    # In the v1alpha SDK, we can't easily reach the close method on the session object
-                    # without potentially breaking things. 
-                    # Simpler: Cancel the current task and let the loop restart.
-                    self._task.cancel()
-                    # Restart it
-                    self._task = asyncio.create_task(self._run_session())
-                except Exception as e:
-                    logger.error(f"GeminiLive: Error during refresh: {e}")
+        if self.session:
+            try:
+                await self.session.close()
+            except Exception as e:
+                logger.warning(f"GeminiLive: Session close during refresh: {e}")
 
 gemini_live_session = GeminiLiveSession()

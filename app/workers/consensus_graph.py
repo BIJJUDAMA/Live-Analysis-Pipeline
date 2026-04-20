@@ -22,6 +22,10 @@ class ConsensusState(TypedDict):
     new_insights: Annotated[List[str], operator.add] 
     
     confidence_score: float  
+    accuracy_score: float
+    completeness_score: float
+    safety_score: float
+    
     iteration: int           
     max_iterations: int      
     
@@ -38,9 +42,11 @@ class RefinerOutput(BaseModel):
     resolved_conflicts: List[str] = Field(description="The specific criticisms that were successfully addressed.")
 
 class JudgeOutput(BaseModel):
-    score: float = Field(description="A confidence score between 0.0 and 1.0 ranking the clinical accuracy and completeness.")
-    is_converged: bool = Field(description="True if the consensus requires no further refinement, False otherwise.")
-    feedback: str = Field(description="Brief justification for the score.")
+    accuracy_score: float = Field(description="Score (0-1) for factual alignment with the transcript.")
+    completeness_score: float = Field(description="Score (0-1) for inclusion of all symptoms, meds, and dosages.")
+    safety_score: float = Field(description="Score (0-1) for lack of hallucinations or medical contradictions.")
+    is_converged: bool = Field(description="True if the consensus requires no further refinement.")
+    feedback: str = Field(description="Brief critical justification for the score.")
 
 # --- Helper to initialize LLM ---
 def get_llm():
@@ -140,10 +146,26 @@ def judge_node(state: ConsensusState):
     logger.info(f"[{state['block_id']}] Graph: Running Judge Node (Iter {state['iteration']})")
     llm = get_llm().with_structured_output(JudgeOutput)
     
-    system_prompt = f"{state['agent_persona']}\n\n{state['agent_skill']}\n\nROLE: You are the JUDGE AGENT."
+  
+    
+    system_prompt = (
+        f"{state['agent_persona']}\n\n{state['agent_skill']}\n\n"
+        "ROLE: You are the CLINICAL MALPRACTICE AUDITOR. "
+        "Your mission is to find reasons to REJECT the consensus draft. "
+        "SCORING BASELINE: Every score starts at 1.0. Deduct points based on flaws.\n\n"
+        "Deduction Rules (CATASTROPHIC):\n"
+        "- Hallucination: If any fact doesn't exist in RAW TRANSCRIPT -> Score 0.0 for Safety immediately.\n"
+        "- Drug Contraindication: If a drug-drug interaction is missed -> Score 0.0 for Safety immediately.\n\n"
+        "Minor Deductions:\n"
+        "- Missing Med/Dosage: -0.4 from Completeness per occurrence.\n"
+        "- Generic Phrasing: -0.2 from Accuracy for using 'stable' or 'normal' instead of exact values.\n"
+        "- Missing Cardio Parameters: -0.3 from Completeness for missing EF, BP, or HR.\n"
+        "\nIMPORTANT: If no safety issues are found, Safety should be 1.0. If hallucinations are found, it MUST be 0.0. "
+        "Do not default to 0.5."
+    )
+    
     content = (
-        f"Grade the CURRENT CONSENSUS for clinical accuracy, coherence, and safety.\n"
-        f"Does it account for the transcript intent properly? Give a score between 0.0 and 1.0.\n\n"
+        f"Perform a strict clinical audit of the CURRENT CONSENSUS against the RAW TRANSCRIPT.\n\n"
         f"CURRENT CONSENSUS:\n{state['current_consensus']}\n\n"
         f"RAW TRANSCRIPT:\n{state['transcript']}"
     )
@@ -155,15 +177,27 @@ def judge_node(state: ConsensusState):
     
     try:
         response: JudgeOutput = llm.invoke(messages)
-        score = response.score
+        logger.info(f"[{state['block_id']}] Judge Result: Acc={response.accuracy_score}, Comp={response.completeness_score}, Safe={response.safety_score}")
+        
+        final_score = (response.safety_score * 0.3) + (response.accuracy_score * 0.5) + (response.completeness_score * 0.2)
+        
+        return {
+            "confidence_score": final_score,
+            "accuracy_score": response.accuracy_score,
+            "completeness_score": response.completeness_score,
+            "safety_score": response.safety_score,
+            "iteration": state['iteration'] + 1,
+            "is_converged": response.is_converged
+        }
     except Exception as e:
         logger.error(f"Judge parse error: {e}")
-        score = 0.5 # Default middle ground on error
-        
-    return {
-        "confidence_score": score,
-        "iteration": state['iteration'] + 1
-    }
+        return {
+            "confidence_score": 0.5,
+            "accuracy_score": 0.5,
+            "completeness_score": 0.5,
+            "safety_score": 0.5,
+            "iteration": state['iteration'] + 1
+        }
 
 # --- Routing ---
 

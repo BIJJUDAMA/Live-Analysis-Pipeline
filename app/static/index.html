@@ -37,33 +37,44 @@
             height: 100vh;
         }
 
-        /* Sidebar - Blocks Architecture */
+                /* Sidebar - Blocks Architecture */
         #sidebar {
             width: 420px;
             background: var(--surface);
             border-right: 2px solid var(--border);
             display: flex;
             flex-direction: column;
-            overflow: hidden;
+            height: 100vh;
+            overflow: hidden; /* clip the sidebar itself - children scroll */
             transition: all 0.3s ease;
+        }
+
+        /* The sticky header area: persona name + tabs */
+        #sidebar-header {
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            background: #111;
         }
 
         .sidebar-tabs {
             display: flex;
-            flex-wrap: wrap;
+            flex-wrap: wrap; /* Allow wrapping for many agents */
             border-bottom: 2px solid var(--border);
-            background: #111;
+            background: #000;
+            flex-shrink: 0; /* Don't shrink below content */
+            overflow: visible; /* Let children wrap */
         }
 
         .tab-btn {
             flex: 1 1 30%;
-            padding: 14px 8px;
+            padding: 12px 6px;
             background: none;
             border: none;
-            border-right: 2px solid var(--border);
-            border-bottom: 2px solid transparent;
+            border-right: 1px solid var(--border);
+            border-bottom: 1px solid var(--border);
             color: var(--text-muted);
-            font-size: 0.70rem;
+            font-size: 0.65rem;
             font-weight: 800;
             text-transform: uppercase;
             letter-spacing: 0.05em;
@@ -83,26 +94,29 @@
 
         .sidebar-content {
             flex: 1;
+            min-height: 0; /* Critical: allows flex child to shrink and enable scrolling */
             overflow-y: auto;
-            padding: 20px;
+            padding: 16px;
             display: none;
+            flex-direction: column;
+            gap: 12px;
+            scrollbar-width: thin;
+            scrollbar-color: #fff #000;
         }
 
         .sidebar-content.active {
             display: flex;
-            flex-direction: column;
-            gap: 16px;
         }
 
         .empty-state {
             text-align: center;
-            padding: 60px 20px;
+            padding: 40px 10px;
             color: var(--text-muted);
-            font-size: 0.9rem;
+            font-size: 0.8rem;
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 12px;
+            gap: 8px;
             font-family: monospace;
             text-transform: uppercase;
         }
@@ -116,32 +130,32 @@
         .analysis-card {
             background: var(--card-bg);
             border: 2px solid var(--border);
-            padding: 20px;
-            border-radius: 0; /* Sharp corners for Brutalist */
+            padding: 16px;
+            border-radius: 0;
             transition: all 0.1s;
             position: relative;
-            overflow: hidden;
             animation: slideIn 0.2s ease-out;
+            width: 100%;
         }
 
         .block-card:hover,
         .analysis-card:hover {
-            transform: translate(-4px, -4px);
+            transform: translate(-2px, -2px);
             box-shadow: 4px 4px 0px #fff;
             background: #0a0a0a;
             cursor: pointer;
         }
 
         .time-tag {
-            font-size: 0.75rem;
+            font-size: 0.7rem;
             font-weight: 800;
             font-family: monospace;
             color: #000 !important;
             background: #fff !important;
-            padding: 4px 10px;
-            border: 2px solid #fff;
+            padding: 2px 8px;
+            border: 1px solid #fff;
             display: inline-block;
-            margin-bottom: 12px;
+            margin-bottom: 8px;
             text-transform: uppercase;
         }
 
@@ -150,22 +164,36 @@
         .research-preview,
         .skepticism-preview,
         .verdict-preview {
-            font-size: 0.875rem;
-            line-height: 1.6;
+            font-size: 0.8rem;
+            line-height: 1.5;
             color: var(--text);
-            display: -webkit-box;
-            -webkit-line-clamp: 4;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
             opacity: 1;
             font-family: monospace;
         }
 
+        .content-preview p,
+        .analysis-preview p,
+        .research-preview p,
+        .skepticism-preview p,
+        .verdict-preview p {
+            margin: 0 0 8px 0;
+        }
+
+        .content-preview ul,
+        .analysis-preview ul,
+        .research-preview ul,
+        .skepticism-preview ul,
+        .verdict-preview ul {
+            padding-left: 20px;
+            margin: 0 0 8px 0;
+        }
+
         /* Persona Hub Styling */
         .persona-hub {
-            padding: 24px;
+            padding: 16px 24px 12px;
             background: #111;
             border-bottom: 2px solid var(--border);
+            flex-shrink: 0;
         }
 
         .persona-title {
@@ -216,6 +244,39 @@
             background: rgba(148, 163, 184, 0.08) !important;
         }
 
+        .brain-card {
+            border-left: 8px solid #f59e0b;
+            background: rgba(245, 158, 11, 0.08) !important;
+        }
+
+        .reflection-card {
+            border-left: 8px solid #ec4899;
+            background: rgba(236, 72, 153, 0.08) !important;
+        }
+
+        .brain-section {
+            margin-bottom: 20px;
+            padding: 12px;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid var(--border);
+        }
+
+        .brain-section h3 {
+            font-size: 0.8rem;
+            color: #f59e0b;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            border-bottom: 1px solid #f59e0b;
+            padding-bottom: 4px;
+        }
+
+        .brain-text {
+            font-size: 0.85rem;
+            line-height: 1.4;
+            color: var(--text-dim);
+            white-space: pre-wrap;
+        }
+
         .analysis-preview h1,
         .analysis-preview h2,
         .analysis-preview h3 {
@@ -223,6 +284,48 @@
             margin: 8px 0;
             color: var(--text);
             text-transform: uppercase;
+        }
+
+        /* Metric Bars */
+        .metrics-container {
+            margin-top: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding: 8px;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid var(--border);
+        }
+
+        .metric-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.65rem;
+            font-family: monospace;
+            font-weight: 800;
+            text-transform: uppercase;
+        }
+
+        .metric-label {
+            width: 80px;
+        }
+
+        .metric-bar-bg {
+            flex: 1;
+            height: 4px;
+            background: #222;
+        }
+
+        .metric-bar-fill {
+            height: 100%;
+            background: #fff;
+            transition: width 0.3s ease;
+        }
+
+        .metric-value {
+            width: 30px;
+            text-align: right;
         }
 
         /* Main Workspace */
@@ -486,10 +589,13 @@
     </div>
 
     <aside id="sidebar">
-        <div class="persona-hub" id="persona-hub">
-            <div class="persona-title">
-                <div id="persona-name" class="persona-badge"></div>
-                <div id="skill-desc" class="skill-tag"></div>
+        <!-- Fixed header: persona badge + tabs -->
+        <div id="sidebar-header">
+            <div class="persona-hub" id="persona-hub">
+                <div class="persona-title">
+                    <div id="persona-name" class="persona-badge"></div>
+                    <div id="skill-desc" class="skill-tag"></div>
+                </div>
             </div>
             <div class="sidebar-tabs">
                 <button class="tab-btn active" onclick="switchTab('blocks')">Transcript</button>
@@ -497,59 +603,81 @@
                 <button class="tab-btn" onclick="switchTab('research')">Research</button>
                 <button class="tab-btn" onclick="switchTab('debate')">Debate</button>
                 <button class="tab-btn" onclick="switchTab('verdict')">Verdict</button>
+                <button class="tab-btn" onclick="switchTab('brain')">Brain</button>
             </div>
+        </div>
 
-            <div id="blocks-list" class="sidebar-content active">
-                <div class="empty-state" id="blocks-empty">
-                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="1.5">
-                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                    </svg>
-                    <span>No blocks generated yet.<br><small>Finalized every 2 minutes.</small></span>
+        <!-- Scrollable content panels -->
+        <div id="blocks-list" class="sidebar-content active">
+            <div class="empty-state" id="blocks-empty">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.5">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+                <span>No blocks generated yet.<br><small>Finalized every 2 minutes.</small></span>
+            </div>
+        </div>
+
+        <div id="analysis-list" class="sidebar-content">
+            <div class="empty-state" id="analysis-empty">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.5">
+                    <path d="M12 2v8m0 4v2m-6-6h12m-12 4h12" />
+                </svg>
+                <span>Semantic analysis pending.</span>
+            </div>
+        </div>
+
+        <div id="research-list" class="sidebar-content">
+            <div class="empty-state" id="research-empty">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.5">
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="m21 21-4.3-4.3" />
+                </svg>
+                <span>Waiting for research agent.</span>
+            </div>
+        </div>
+
+        <div id="debate-list" class="sidebar-content">
+            <div class="empty-state" id="debate-empty">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.5">
+                    <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+                </svg>
+                <span>No skeptical arguments yet.</span>
+            </div>
+        </div>
+
+        <div id="verdict-list" class="sidebar-content">
+            <div class="empty-state" id="verdict-empty">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.5">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                    <path d="m9 11 3 3L22 4" />
+                </svg>
+                <span>Waiting for clinical consensus.</span>
+            </div>
+        </div>
+
+        <div id="brain-list" class="sidebar-content">
+            <div id="brain-header" style="position: sticky; top: 0; background: #111; z-index: 5; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 16px;">
+                <div class="brain-section" style="margin-bottom: 0;">
+                    <h3>Strategic Reasoning</h3>
+                    <div id="brain-reasoning" class="brain-text">Waiting for orchestrator analysis...</div>
                 </div>
             </div>
-
-            <div id="analysis-list" class="sidebar-content">
-                <div class="empty-state" id="analysis-empty">
-                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="1.5">
-                        <path d="M12 2v8m0 4v2m-6-6h12m-12 4h12" />
-                    </svg>
-                    <span>Semantic analysis pending.</span>
-                </div>
+            
+            <h3 style="font-size: 0.65rem; text-transform: uppercase; color: var(--text-muted); margin: 8px 0; letter-spacing: 0.1em;">Persona History (Chronological)</h3>
+            <div id="brain-history-list" style="display: flex; flex-direction: column; gap: 12px;">
+                <!-- Chronological personas appear here -->
             </div>
 
-            <div id="research-list" class="sidebar-content">
-                <div class="empty-state" id="research-empty">
-                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="1.5">
-                        <circle cx="11" cy="11" r="8" />
-                        <path d="m21 21-4.3-4.3" />
-                    </svg>
-                    <span>Waiting for research agent.</span>
-                </div>
+            <div id="brain-reflections-container" style="margin-top: 24px;">
+                <h3 style="font-size: 0.65rem; text-transform: uppercase; color: var(--text-muted); margin: 8px 0; letter-spacing: 0.1em;">Clinical Reflections</h3>
+                <div id="reflections-list"></div>
             </div>
-
-            <div id="debate-list" class="sidebar-content">
-                <div class="empty-state" id="debate-empty">
-                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="1.5">
-                        <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
-                    </svg>
-                    <span>No skeptical arguments yet.</span>
-                </div>
-            </div>
-
-            <div id="verdict-list" class="sidebar-content">
-                <div class="empty-state" id="verdict-empty">
-                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="1.5">
-                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                        <path d="m9 11 3 3L22 4" />
-                    </svg>
-                    <span>Waiting for clinical consensus.</span>
-                </div>
-            </div>
+        </div>
     </aside>
 
     <main id="main">
@@ -606,6 +734,7 @@
             research: document.getElementById('research-list'),
             debate: document.getElementById('debate-list'),
             verdict: document.getElementById('verdict-list'),
+            brain: document.getElementById('brain-list'),
             timer: document.getElementById('timer'),
             dot: document.getElementById('dot'),
             label: document.getElementById('label'),
@@ -617,7 +746,7 @@
             document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
             document.querySelectorAll('.sidebar-content').forEach(c => c.classList.remove('active'));
 
-            const tabs = ['blocks', 'analysis', 'research', 'debate', 'verdict'];
+            const tabs = ['blocks', 'analysis', 'research', 'debate', 'verdict', 'brain'];
             const index = tabs.indexOf(tab) + 1;
 
             document.querySelector(`.tab-btn:nth-child(${index})`).classList.add('active');
@@ -638,48 +767,79 @@
             sse = new EventSource('/v1/gemini/stream');
 
             sse.onopen = () => console.log("SSE: Connected.");
-            sse.onerror = () => setStatus('reconnecting...');
+            sse.onerror = (err) => {
+                console.error("SSE Error:", err);
+                setStatus('reconnecting...');
+            };
 
             sse.addEventListener('chunk', (e) => {
-                document.getElementById('feed-empty').style.display = 'none';
-                const data = JSON.parse(e.data);
-                addMessage(data.text, data.speaker);
+                try {
+                    document.getElementById('feed-empty').style.display = 'none';
+                    const data = JSON.parse(e.data);
+                    addMessage(data.text, data.speaker);
+                } catch (err) { console.error("Chunk Error:", err); }
             });
 
             sse.addEventListener('block', (e) => {
-                document.getElementById('blocks-empty').style.display = 'none';
-                addBlock(JSON.parse(e.data));
+                try {
+                    document.getElementById('blocks-empty').style.display = 'none';
+                    addBlock(JSON.parse(e.data));
+                } catch (err) { console.error("Block Error:", err); }
             });
 
             sse.addEventListener('analysis', (e) => {
-                document.getElementById('analysis-empty').style.display = 'none';
-                addGenericCard(dom.analysis, JSON.parse(e.data), 'AI SEMANTIC ANALYSIS', 'secondary', 'analysis');
+                try {
+                    document.getElementById('analysis-empty').style.display = 'none';
+                    addGenericCard(dom.analysis, JSON.parse(e.data), 'AI SEMANTIC ANALYSIS', 'secondary', 'analysis');
+                } catch (err) { console.error("Analysis Error:", err); }
             });
 
             sse.addEventListener('research', (e) => {
-                document.getElementById('research-empty').style.display = 'none';
-                const data = JSON.parse(e.data);
-                addGenericCard(dom.research, data, 'MEDICAL RESEARCH', 'research', 'research', 'research-card');
+                try {
+                    console.log("SSE: Research received");
+                    document.getElementById('research-empty').style.display = 'none';
+                    const data = JSON.parse(e.data);
+                    addGenericCard(dom.research, data, 'MEDICAL RESEARCH', 'research', 'research', 'research-card');
+                } catch (err) { console.error("Research Error:", err); }
             });
 
             sse.addEventListener('skeptic', (e) => {
-                document.getElementById('debate-empty').style.display = 'none';
-                const data = JSON.parse(e.data);
-                addGenericCard(dom.debate, data, 'CONTRADICTORY AGENT', 'debate', 'skepticism', 'skeptic-card');
+                try {
+                    console.log("SSE: Skeptic received");
+                    document.getElementById('debate-empty').style.display = 'none';
+                    const data = JSON.parse(e.data);
+                    addGenericCard(dom.debate, data, 'CONTRADICTORY AGENT', 'debate', 'skepticism', 'skeptic-card');
+                } catch (err) { console.error("Skeptic Error:", err); }
             });
 
             sse.addEventListener('verdict', (e) => {
-                document.getElementById('verdict-empty').style.display = 'none';
-                const data = JSON.parse(e.data);
-                addGenericCard(dom.verdict, data, 'CLINICAL CONSENSUS', 'verdict', 'verdict', 'verdict-card');
+                try {
+                    console.log("SSE: Verdict received");
+                    document.getElementById('verdict-empty').style.display = 'none';
+                    const data = JSON.parse(e.data);
+                    addGenericCard(dom.verdict, data, 'CLINICAL CONSENSUS', 'verdict', 'verdict', 'verdict-card');
+                } catch (err) { console.error("Verdict Error:", err); }
             });
 
             sse.addEventListener('prompt_update', (e) => {
-                updateBrainStatus(JSON.parse(e.data));
+                try {
+                    const data = JSON.parse(e.data);
+                    if (data.type === 'prompt_update') {
+                        if (data.persona) {
+                            dom.personaName.textContent = data.persona;
+                            document.getElementById('brain-reasoning').textContent = data.reasoning || "Analyzing...";
+                        }
+                        addPersonaHistoryCard(data);
+                    } else if (data.type === 'reflection_event') {
+                        addReflectionCard(data.reflection);
+                    }
+                } catch (err) { console.error("Prompt Update Error:", err); }
             });
 
             sse.addEventListener('status', (e) => {
-                setStatus(JSON.parse(e.data).status);
+                try {
+                    setStatus(JSON.parse(e.data).status);
+                } catch (err) { console.error("Status Error:", err); }
             });
         }
 
@@ -732,24 +892,68 @@
             const timeStr = new Date(block.start_ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             const card = document.createElement('div');
             card.className = 'block-card';
-            card.onclick = () => openModal(`${timeStr} - Session Block`, block.content);
-            card.innerHTML = `<div class="time-tag">${timeStr}</div><div class="content-preview">${block.content}</div><div style="margin-top:12px; font-size: 0.7rem; color: var(--text-muted); font-weight:700;">RAW TRANSCRIPT BLOCK</div>`;
+            card.onclick = () => openModal(`${timeStr} - Session Block`, block.content, true);
+            card.innerHTML = `<div class="time-tag">${timeStr}</div><div class="content-preview">${marked.parse(block.content)}</div><div style="margin-top:12px; font-size: 0.7rem; color: var(--text-muted); font-weight:700;">RAW TRANSCRIPT BLOCK</div>`;
             dom.blocks.prepend(card);
         }
 
-        function addGenericCard(container, data, label, colorVar, contentKey, extraClass = '') {
-            const timeTag = data.block_id.replace('block_', '');
-            const timeStr = new Date(parseInt(timeTag) * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            const content = data[contentKey];
+        function addPersonaHistoryCard(data) {
+            const list = document.getElementById('brain-history-list');
+            const card = document.createElement('div');
+            card.className = 'block-card brain-card';
+            card.innerHTML = `
+                <div class="time-tag">BLOCK: ${data.block_id || 'META'}</div>
+                <div style="font-weight: 800; text-transform: uppercase; font-size: 0.9rem; margin-bottom: 4px;">${data.persona}</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted); font-family: monospace; line-height: 1.4;">${marked.parse(data.reasoning || "")}</div>
+                <div style="margin-top: 8px; font-size: 0.65rem; color: #f59e0b; text-transform: uppercase;">View Skillset ↓</div>
+            `;
+            card.onclick = () => {
+                openModal(`${data.persona} - Instruction Set`, `### AGENT PERSONA\n${data.agent_md}\n\n### EVALUATION SKILLSET\n${data.skill_md}\n\n### REASONING\n${data.reasoning}`, true);
+            };
+            list.prepend(card);
+        }
+
+        function addReflectionCard(text) {
+            const list = document.getElementById('reflections-list');
+            const card = document.createElement('div');
+            card.className = 'block-card reflection-card';
+            card.innerHTML = `
+                <div class="time-tag">CLINICAL REFLECTION</div>
+                <div class="content-preview">${marked.parse(text)}</div>
+            `;
+            card.onclick = () => openModal("Clinical Trajectory Reflection", text, true);
+            list.prepend(card);
+        }
+
+        function addGenericCard(container, data, title, type, field, cardClass = '') {
+            const emptyId = `${container.id.replace('-list', '')}-empty`;
+            const emptyEl = document.getElementById(emptyId);
+            if (emptyEl) emptyEl.style.display = 'none';
 
             const card = document.createElement('div');
-            card.className = `analysis-card ${extraClass}`;
-            card.onclick = () => openModal(`${timeStr} - ${label}`, content, true);
+            card.className = `block-card ${cardClass}`;
+            
+            const content = data[field] || data.text || "No content";
+            const blockId = data.block_id || "Live";
+
             card.innerHTML = `
-                <div class="time-tag" style="color: var(--${colorVar}); background: rgba(0,0,0,0.2);">${timeStr}</div>
-                <div class="${contentKey}-preview">${marked.parse(content)}</div>
-                <div style="margin-top:12px; font-size: 0.7rem; color: var(--${colorVar}); font-weight:700;">${label}</div>
+                <div class="time-tag">${title} | BLOCK ${blockId}</div>
+                <div class="content-preview">${marked.parse(content)}</div>
             `;
+            card.onclick = () => openModal(`${title} - Block ${blockId}`, content, true);
+            container.prepend(card);
+        }
+
+        function addBrainCard(content, label, extraClass) {
+            const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const card = document.createElement('div');
+            card.className = `analysis-card ${extraClass}`;
+            card.innerHTML = `
+                <div class="time-tag">${timeStr}</div>
+                <div class="content-preview">${marked.parse(content)}</div>
+                <div style="margin-top:12px; font-size: 0.7rem; color: #fff; font-weight:700;">${label}</div>
+            `;
+            const container = document.getElementById('brain-reflections-container');
             container.prepend(card);
         }
 
