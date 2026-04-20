@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+redis
+google-genai
+python-dotenv
+watchdog
+langgraph
+langchain-google-genai
+langchain-core
+pydantic

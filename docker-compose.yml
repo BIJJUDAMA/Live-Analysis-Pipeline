@@ -1,0 +1,19 @@
+services:
+  redis:
+    image: redis:alpine
+    container_name: gemini-redis
+    ports:
+      - "6379:6379"
+
+  app:
+    build:
+      context: ./app
+    container_name: gemini-app
+    ports:
+      - "8000:8000"
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - REDIS_HOST=redis
+    depends_on:
+      - redis
+    restart: always
