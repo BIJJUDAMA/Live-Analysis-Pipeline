@@ -7,6 +7,7 @@ from google import genai
 from google.genai import types
 import redis.asyncio as redis
 from prompt_manager import prompt_manager
+from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
 logger = logging.getLogger(__name__)
 
@@ -82,31 +83,54 @@ class ResearchWorker:
         block_id = analysis_data.get("block_id")
         logger.info(f"ResearchWorker: Researching block {block_id}...")
 
-        # Dedicated persona for research to avoid "no transcript" errors
         persona = (
             "You are a Senior Clinical Research Scientist. "
             "Your task is to identify medical context and clinical guidelines relevant to this clinical analysis summary. "
-            "Focus on: guideline-directed medical therapy (GDMT), hemodynamic norms, and drug contraindications. "
+            "Focus on: guideline-directed medical therapy (GDMT), clinical norms, and drug contraindications. "
             "Provide evidence-based insights using Google Search."
         )
         
         full_prompt = f"{persona}\n\nANALYSIS SUMMARY TO RESEARCH:\n{analysis_text}"
+        
+        model_name = "gemini-3.1-flash-lite-preview"
+        logger.info(f"ResearchWorker: [AGENT STARTING] block_id={block_id} | model={model_name}")
 
-        # Configure Google Search tool
         google_search_tool = types.Tool(
             google_search=types.GoogleSearch()
         )
-
         try:
+            await self._research_with_retry(block_id, full_prompt, google_search_tool, model_name)
+            logger.info(f"ResearchWorker: [AGENT FINISHED] block_id={block_id}")
+        except Exception as e:
+            logger.error(f"ResearchWorker: [AGENT FAILED] block_id={block_id} | error={e}")
+
+    async def _research_with_retry(self, block_id, prompt, tool, model_name):
+        attempt = 0
+        def log_retry(retry_state):
+            nonlocal attempt
+            attempt += 1
+            logger.warning(f"ResearchWorker: [RETRY {attempt}/3] block_id={block_id} | reason={retry_state.outcome.exception()}")
+
+        @retry(
+            stop=stop_after_attempt(3),
+            wait=wait_exponential(multiplier=1, min=2, max=10),
+            retry=retry_if_exception_type(Exception),
+            before_sleep=log_retry,
+            reraise=True
+        )
+        async def _do_research():
             response = await self.client.aio.models.generate_content(
-                model="gemini-3.1-flash-lite-preview", 
-                contents=full_prompt,
+                model=model_name, 
+                contents=prompt,
                 config=types.GenerateContentConfig(
-                    tools=[google_search_tool],
+                    tools=[tool],
                     temperature=0.3,
                 )
             )
+            return response
 
+        try:
+            response = await _do_research()
             research_text = response.text
             
             research_payload = {
@@ -122,6 +146,7 @@ class ResearchWorker:
             logger.info(f"ResearchWorker: Research complete for {block_id}.")
 
         except Exception as e:
-            logger.error(f"ResearchWorker [Search Error] for {block_id}: {e}")
+            logger.error(f"ResearchWorker [Search Attempt Failed] for {block_id}: {e}")
+            raise e
 
 research_worker = ResearchWorker()

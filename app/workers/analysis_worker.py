@@ -7,6 +7,7 @@ from google import genai
 from google.genai import types
 import redis.asyncio as redis
 from prompt_manager import prompt_manager
+from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
 logger = logging.getLogger(__name__)
 
@@ -96,18 +97,42 @@ class SemanticAnalysisWorker:
         block_id = block_data.get("block_id")
         logger.info(f"SemanticAnalysisWorker: Analyzing block {block_id} (Length: {len(content)} chars)")
 
-        prompt = prompt_manager.get_analysis_prompt(content)
+        model_name = "gemini-3.1-flash-lite-preview"
+        logger.info(f"SemanticAnalysisWorker: [AGENT STARTING] block_id={block_id} | model={model_name}")
 
+        prompt = prompt_manager.get_analysis_prompt(content)
         try:
-           
+            await self._analyze_with_retry(block_id, prompt, model_name)
+            logger.info(f"SemanticAnalysisWorker: [AGENT FINISHED] block_id={block_id}")
+        except Exception as e:
+            logger.error(f"SemanticAnalysisWorker: [AGENT FAILED] block_id={block_id} | error={e}")
+
+    async def _analyze_with_retry(self, block_id, prompt, model_name):
+        attempt = 0
+        def log_retry(retry_state):
+            nonlocal attempt
+            attempt += 1
+            logger.warning(f"SemanticAnalysisWorker: [RETRY {attempt}/3] block_id={block_id} | reason={retry_state.outcome.exception()}")
+
+        @retry(
+            stop=stop_after_attempt(3),
+            wait=wait_exponential(multiplier=1, min=2, max=10),
+            retry=retry_if_exception_type(Exception),
+            before_sleep=log_retry,
+            reraise=True
+        )
+        async def _do_analyze():
             response = await self.client.aio.models.generate_content(
-                model="gemini-3.1-flash-lite-preview", 
+                model=model_name, 
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     temperature=0.2,
                 )
             )
+            return response
 
+        try:
+            response = await _do_analyze()
             analysis_text = response.text
             
             analysis_payload = {
@@ -124,7 +149,8 @@ class SemanticAnalysisWorker:
             await self._redis.ltrim("analysis_history", 0, 19)
 
         except Exception as e:
-            logger.error(f"SemanticAnalysisWorker [Analysis Error] for {block_id}: {e}")
+            logger.error(f"SemanticAnalysisWorker [Analysis Attempt Failed] for {block_id}: {e}")
+            raise e
 
 # Global instance for use in main.py
 analysis_worker = SemanticAnalysisWorker()
