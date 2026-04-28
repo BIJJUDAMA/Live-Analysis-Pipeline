@@ -4,6 +4,9 @@ services:
     container_name: gemini-redis
     ports:
       - "6379:6379"
+    volumes:
+      - ./redis_data:/data
+    command: redis-server --appendonly yes
 
   app:
     build:
