@@ -2,8 +2,9 @@ import os
 import asyncio
 import json
 import logging
+from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 import redis.asyncio as redis
 from dotenv import load_dotenv
@@ -13,24 +14,39 @@ from workers.analysis_worker import analysis_worker
 from workers.research_worker import research_worker
 from workers.skeptic_worker import skeptic_worker
 from workers.verdict_worker import verdict_worker
+from workers.knowledge_state_worker import knowledge_state_worker
 from prompt_watcher import PromptWatcher
 
 # --- CONFIGURATION ---
 load_dotenv()
+BASE_DIR = Path(__file__).resolve().parent
 REDIS_HOST = os.getenv("REDIS_HOST", "localhost")
 REDIS_PORT = int(os.getenv("REDIS_PORT", 6379))
 REDIS_URL = f"redis://{REDIS_HOST}:{REDIS_PORT}"
 
 # --- LOGGING ---
+LOG_DIR = BASE_DIR / "logs"
+LOG_DIR.mkdir(exist_ok=True)
+LOG_FILE = LOG_DIR / "agentic.log"
+
 logging.basicConfig(
     level=logging.INFO,
-    format='[GEMINI_APP] %(asctime)s | %(levelname)s | %(message)s',
-    datefmt='%H:%M:%S'
+    format='[%(name)s] %(asctime)s | %(levelname)s | %(message)s',
+    datefmt='%H:%M:%S',
+    handlers=[
+        logging.StreamHandler(),
+        logging.FileHandler(LOG_FILE, encoding='utf-8')
+    ]
 )
 logger = logging.getLogger(__name__)
 
 app = FastAPI()
-app.mount("/static", StaticFiles(directory="static"), name="static")
+FRONTEND_DIST = BASE_DIR / "frontend" / "dist"
+FRONTEND_INDEX = FRONTEND_DIST / "index.html"
+LEGACY_INDEX = BASE_DIR / "static" / "index.html"
+
+if (FRONTEND_DIST / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
 
 redis_client = None
 
@@ -57,6 +73,9 @@ async def startup_event():
     # Start the Verdict Worker
     await verdict_worker.start()
 
+    # Start the Knowledge State Worker
+    await knowledge_state_worker.start()
+
     # Start the Prompt Watcher
     prompts_dir = os.path.join(os.path.dirname(__file__), "prompts")
     app.state.watcher = PromptWatcher(prompts_dir, gemini_live_session.refresh_session)
@@ -69,13 +88,18 @@ async def shutdown_event():
     await research_worker.stop()
     await skeptic_worker.stop()
     await verdict_worker.stop()
+    await knowledge_state_worker.stop()
     if hasattr(app.state, "watcher"):
         app.state.watcher.stop()
 
 @app.get("/")
 async def get():
-    with open("static/index.html", "r") as f:
-        return HTMLResponse(content=f.read())
+    if FRONTEND_INDEX.exists():
+        return FileResponse(str(FRONTEND_INDEX))
+    if LEGACY_INDEX.exists():
+        with open(LEGACY_INDEX, "r", encoding="utf-8") as f:
+            return HTMLResponse(content=f.read())
+    return HTMLResponse(content="<h1>UI not found</h1>", status_code=404)
 
 @app.websocket("/v1/gemini/audio")
 async def websocket_endpoint(websocket: WebSocket):
@@ -106,7 +130,7 @@ async def sse_endpoint():
         pubsub = r.pubsub()
         await pubsub.subscribe(
             "transcript_chunks", "block_events", "block_analysis", 
-            "block_research", "block_skepticism", "block_verdict", "gemini_status", "prompt_updates"
+            "block_research", "block_skepticism", "block_verdict", "block_knowledge", "gemini_status", "prompt_updates"
         )
         
         try:
@@ -130,6 +154,10 @@ async def sse_endpoint():
             history_verdicts = await r.lrange("verdict_history", 0, -1)
             for verdict_json in reversed(history_verdicts):
                 yield f"event: verdict\ndata: {verdict_json}\n\n"
+
+            history_knowledge = await r.lrange("knowledge_history", 0, -1)
+            for knowledge_json in reversed(history_knowledge):
+                yield f"event: knowledge\ndata: {knowledge_json}\n\n"
 
             history_personas = await r.lrange("persona_history", 0, -1)
             for persona_json in reversed(history_personas):
@@ -163,6 +191,8 @@ async def sse_endpoint():
                     event_type = "skeptic"
                 elif channel == "block_verdict":
                     event_type = "verdict"
+                elif channel == "block_knowledge":
+                    event_type = "knowledge"
                 elif channel == "gemini_status":
                     event_type = "status"
                 elif channel == "prompt_updates":
@@ -176,6 +206,22 @@ async def sse_endpoint():
             await r.close()
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+@app.get("/{full_path:path}")
+async def spa_fallback(full_path: str):
+    """
+    Serve React SPA routes from index.html while keeping API routes under /v1/* intact.
+    """
+    if full_path.startswith("v1/"):
+        return HTMLResponse(content="Not Found", status_code=404)
+
+    if FRONTEND_INDEX.exists():
+        return FileResponse(str(FRONTEND_INDEX))
+    if LEGACY_INDEX.exists():
+        with open(LEGACY_INDEX, "r", encoding="utf-8") as f:
+            return HTMLResponse(content=f.read())
+    return HTMLResponse(content="<h1>UI not found</h1>", status_code=404)
 
 if __name__ == "__main__":
     import uvicorn

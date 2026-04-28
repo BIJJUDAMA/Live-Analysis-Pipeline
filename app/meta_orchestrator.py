@@ -22,8 +22,9 @@ class MetaOrchestrator:
         self.agent_file = os.path.join(self.prompts_dir, "Agent.md")
         self.skill_file = os.path.join(self.prompts_dir, "Skill.md")
         self._redis = None
-        self.memory_key = "scribelive:memory_stream"
-        self.reflection_key = "scribelive:active_reflection"
+        self.memory_key = "agentic:memory_stream"
+        self.reflection_key = "agentic:active_reflection"
+        self.knowledge_latest_key = "agentic:knowledge_state_latest"
 
     async def _ensure_redis(self):
         if not self._redis:
@@ -53,17 +54,22 @@ class MetaOrchestrator:
         # Fetch active reflection if it exists
         active_reflection = await self._redis.get(self.reflection_key)
         reflection_context = f"PAST CLINICAL REFLECTION:\n{active_reflection}\n\n" if active_reflection else ""
+        recent_blocks_context = await self._get_recent_prior_blocks_context(memory_length)
+        knowledge_state_context = await self._get_knowledge_state_context()
 
         prompt = (
             "You are a Senior Cardiology Professor and Meta-Prompt Engineer. "
             "You are evaluating a clinical case presentation delivered by medical students or residents. "
-            "Analyze the following transcript block and ANY past clinical reflections provided. "
+            "Analyze the following transcript block, the last two prior raw blocks, the structured state-of-knowledge JSON, and ANY past clinical reflections provided. "
             "You must generate three distinct sections: 'AGENT_PERSONA', 'AGENT_SKILL', and 'REASONING'.\n\n"
             "The AGENT_PERSONA must be an expert identity specialized in the specific cardiovascular topic being presented (e.g., Professor of Congenital Heart Disease, Advanced HF Specialist) who will presiding over the student's data.\n"
             "The AGENT_SKILL must define instructions for verifying the student's data, identifying omissions, and providing a superior expert-level synthesis of that transcript block.\n"
             "The REASONING must be a short explanation (1-2 sentences) of why you chose this specific expert persona for the student's presentation.\n"
+            "IMPORTANT CONTINUITY RULE: If the current block is a continuation/correction of prior cut-off statements, prioritize the corrected/finalized interpretation and encode this in AGENT_SKILL.\n"
             "Keep the scope strictly confined to expert-level cardiovascular medicine evaluation.\n"
             f"\n{reflection_context}"
+            f"{recent_blocks_context}\n"
+            f"{knowledge_state_context}\n"
             "CURRENT STUDENT PRESENTATION BLOCK:\n"
             f"{block_text}\n\n"
             "OUTPUT FORMAT:\n"
@@ -116,6 +122,42 @@ class MetaOrchestrator:
             
         except Exception as e:
             logger.error(f"MetaOrchestrator: Failed to synthesize reflection: {e}")
+
+    async def _get_recent_prior_blocks_context(self, memory_length: int) -> str:
+        """
+        Returns up to the last two raw blocks prior to the current block.
+        Memory stream already includes current block (just rpush'd), so we exclude it.
+        """
+        try:
+            if memory_length <= 1:
+                return "RECENT RAW CONTEXT:\nNo prior blocks available.\n"
+
+            end_idx = memory_length - 2  # exclude current block at memory_length-1
+            start_idx = max(0, end_idx - 1)  # keep up to two prior blocks
+            recent_blocks = await self._redis.lrange(self.memory_key, start_idx, end_idx)
+
+            if not recent_blocks:
+                return "RECENT RAW CONTEXT:\nNo prior blocks available.\n"
+
+            labeled_blocks = []
+            for i, block in enumerate(recent_blocks, start=1):
+                labeled_blocks.append(f"PRIOR BLOCK {i}:\n{block}")
+
+            return "RECENT RAW CONTEXT (LAST 2 PRIOR BLOCKS):\n" + "\n\n---\n\n".join(labeled_blocks) + "\n"
+        except Exception as e:
+            logger.warning(f"MetaOrchestrator: Failed to fetch recent prior blocks: {e}")
+            return "RECENT RAW CONTEXT:\nNo prior blocks available.\n"
+
+    async def _get_knowledge_state_context(self) -> str:
+        try:
+            raw = await self._redis.get(self.knowledge_latest_key)
+            if not raw:
+                return "STRUCTURED STATE OF KNOWLEDGE (JSON):\n{}\n"
+            parsed = json.loads(raw)
+            return f"STRUCTURED STATE OF KNOWLEDGE (JSON):\n{json.dumps(parsed, ensure_ascii=True)}\n"
+        except Exception as e:
+            logger.warning(f"MetaOrchestrator: Failed to fetch knowledge state context: {e}")
+            return "STRUCTURED STATE OF KNOWLEDGE (JSON):\n{}\n"
 
     async def _update_prompts(self, content: str, block_id: str):
         """Parses the meta-response, writes to files, and notifies system."""
