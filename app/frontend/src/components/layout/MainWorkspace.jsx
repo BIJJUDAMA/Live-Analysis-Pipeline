@@ -19,16 +19,10 @@ export default function MainWorkspace({
         </div>
         <div className="headerRight">
           <div className="timer">{elapsed}</div>
-          <div className="exportGroup">
-            <button className="exportBtn" onClick={onExport} title="Export session report as Markdown">
-              <Download size={14} />
-              <span>Markdown</span>
-            </button>
-            <button className="exportBtn pdfBtn" onClick={() => onExport("pdf")} title="Export session report as PDF">
-              <Download size={14} />
-              <span>PDF</span>
-            </button>
-          </div>
+          <button className="exportBtn" onClick={onExport} title="Export session report as PDF and Markdown">
+            <Download size={14} />
+            <span>Export Report</span>
+          </button>
         </div>
       </header>
 

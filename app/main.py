@@ -208,6 +208,144 @@ async def sse_endpoint():
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
+@app.post("/v1/export/pdf")
+async def export_pdf(data: dict):
+    """
+    Converts a Markdown session report to PDF via:
+    Markdown -> HTML (python-markdown) -> PDF (WeasyPrint)
+    """
+    import re
+    from fastapi import HTTPException
+    from fastapi.responses import Response
+
+    markdown_text = data.get("markdown", "")
+    filename = data.get("filename", "report.pdf")
+
+    if not markdown_text:
+        raise HTTPException(status_code=400, detail="No markdown content provided")
+
+    # Strip emoji
+    emoji_pattern = re.compile(
+        "["
+        "\U0001F600-\U0001F64F"
+        "\U0001F300-\U0001F5FF"
+        "\U0001F680-\U0001F6FF"
+        "\U0001F1E0-\U0001F1FF"
+        "\U00002702-\U000027B0"
+        "\U000024C2-\U0001F251"
+        "\U0001F926-\U0001F937"
+        "\U00010000-\U0010FFFF"
+        "\u2640-\u2642"
+        "\u2600-\u2B55"
+        "\u23CF\u23E9\u231A\uFE0F\u3030"
+        "]+",
+        flags=re.UNICODE
+    )
+    markdown_text = emoji_pattern.sub("", markdown_text)
+
+    try:
+        import markdown as md_lib
+        from weasyprint import HTML, CSS
+
+        # Convert markdown to HTML (with tables, fenced code blocks, nl2br)
+        html_body = md_lib.markdown(
+            markdown_text,
+            extensions=["tables", "fenced_code", "nl2br", "sane_lists"]
+        )
+
+        full_html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Clinical Session Report</title>
+  <style>
+    body {{
+      font-family: 'Noto Serif', 'Liberation Serif', Georgia, serif;
+      font-size: 11pt;
+      line-height: 1.7;
+      color: #1e293b;
+      margin: 0;
+      padding: 0;
+    }}
+    h1 {{ font-size: 20pt; color: #0f172a; border-bottom: 2px solid #3b82f6; padding-bottom: 8px; margin-top: 28px; }}
+    h2 {{ font-size: 15pt; color: #1e293b; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; margin-top: 22px; }}
+    h3 {{ font-size: 12pt; color: #334155; margin-top: 16px; }}
+    h4 {{ font-size: 11pt; color: #475569; margin-top: 12px; font-style: italic; }}
+    p {{ margin: 8px 0; }}
+    blockquote {{
+      border-left: 4px solid #3b82f6;
+      padding: 8px 16px;
+      color: #475569;
+      background: #f0f9ff;
+      margin: 12px 0;
+      font-style: italic;
+    }}
+    table {{
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 10pt;
+    }}
+    th, td {{
+      border: 1px solid #cbd5e1;
+      padding: 7px 10px;
+      text-align: left;
+      vertical-align: top;
+      word-break: break-word;
+    }}
+    th {{ background: #f1f5f9; font-weight: 700; }}
+    code {{
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-family: 'Liberation Mono', 'Courier New', monospace;
+      font-size: 9.5pt;
+    }}
+    pre {{
+      background: #1e293b;
+      color: #f8fafc;
+      padding: 14px;
+      border-radius: 6px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: 'Liberation Mono', 'Courier New', monospace;
+      font-size: 9pt;
+    }}
+    pre code {{ background: none; color: inherit; padding: 0; }}
+    hr {{ border: none; border-top: 1px solid #e2e8f0; margin: 20px 0; }}
+    ul, ol {{ padding-left: 22px; margin: 8px 0; }}
+    li {{ margin: 4px 0; }}
+    strong {{ font-weight: 700; color: #0f172a; }}
+    @page {{
+      size: A4;
+      margin: 2.5cm 2cm;
+    }}
+  </style>
+</head>
+<body>
+{html_body}
+</body>
+</html>"""
+
+        def render_pdf():
+            return HTML(string=full_html).write_pdf()
+
+        pdf_bytes = await asyncio.to_thread(render_pdf)
+
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename={filename}"}
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"PDF Export Error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+
 @app.get("/{full_path:path}")
 async def spa_fallback(full_path: str):
     """

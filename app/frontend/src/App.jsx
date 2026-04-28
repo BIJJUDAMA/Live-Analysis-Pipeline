@@ -32,7 +32,7 @@ export default function App() {
     setModal({ open: true, title, markdown: String(markdown || "") });
   const closeModal = () => setModal({ open: false, title: "", markdown: "" });
 
-  const handleExport = useCallback((format = "md") => {
+  const handleExport = useCallback(async () => {
     const md = generateSessionMarkdown({
       personaName: stream.personaName,
       skillDesc: stream.skillDesc,
@@ -51,10 +51,11 @@ export default function App() {
     });
     const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
     
-    if (format === "pdf") {
-      downloadPdfFromMarkdown(md, `session-report-${ts}.pdf`);
-    } else {
-      downloadMarkdownFile(md, `session-report-${ts}.md`);
+    // Download PDF
+    try {
+      await downloadPdfFromMarkdown(md, `session-report-${ts}.pdf`);
+    } catch (err) {
+      console.error("PDF export failed", err);
     }
   }, [stream, elapsed, groupedLiveTranscript]);
 

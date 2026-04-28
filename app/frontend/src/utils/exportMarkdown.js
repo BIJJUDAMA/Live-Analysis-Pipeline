@@ -77,30 +77,30 @@ export function generateSessionMarkdown(data) {
       lines.push("");
 
       // Transcript content
-      lines.push("#### 📝 Transcript");
+      lines.push("#### Transcript");
       lines.push("");
-      lines.push(block.content || "_No transcript content._");
+      lines.push(sanitizeText(block.content) || "_No transcript content._");
       lines.push("");
 
       // Analysis
       const a = findByBlock(analysis, bid);
-      lines.push("#### 🔬 Semantic Analysis");
+      lines.push("#### Semantic Analysis");
       lines.push("");
-      lines.push(a?.analysis || "_No analysis recorded._");
+      lines.push(sanitizeText(a?.analysis) || "_No analysis recorded._");
       lines.push("");
 
       // Research
       const r = findByBlock(research, bid);
-      lines.push("#### 📚 Clinical Research");
+      lines.push("#### Clinical Research");
       lines.push("");
-      lines.push(r?.research || "_No research recorded._");
+      lines.push(sanitizeText(r?.research) || "_No research recorded._");
       lines.push("");
 
       // Skeptic
       const s = findByBlock(debate, bid);
-      lines.push("#### ⚖️ Skeptic Debate");
+      lines.push("#### Skeptic Debate");
       lines.push("");
-      lines.push(s?.skepticism || "_No skeptic review recorded._");
+      lines.push(sanitizeText(s?.skepticism) || "_No skeptic review recorded._");
       lines.push("");
 
       // Verdict
@@ -108,7 +108,7 @@ export function generateSessionMarkdown(data) {
       lines.push("#### ✅ Verdict");
       lines.push("");
       if (v) {
-        lines.push(v.verdict || "_No verdict text._");
+        lines.push(sanitizeText(v.verdict) || "_No verdict text._");
         lines.push("");
 
         if (v.metrics) {
@@ -116,27 +116,13 @@ export function generateSessionMarkdown(data) {
           lines.push("");
           lines.push("| Metric | Value |");
           lines.push("|--------|-------|");
-          lines.push(
-            `| Final Score | ${fmtPct(v.metrics.final)} |`
-          );
-          lines.push(
-            `| Accuracy | ${fmtPct(v.metrics.accuracy)} |`
-          );
-          lines.push(
-            `| Completeness | ${fmtPct(v.metrics.completeness)} |`
-          );
-          lines.push(
-            `| Safety | ${fmtPct(v.metrics.safety)} |`
-          );
-          lines.push(
-            `| Cross-Block Consistency | ${fmtPct(v.metrics.cross_block_consistency)} |`
-          );
-          lines.push(
-            `| Knowledge State Version | ${v.metrics.knowledge_state_version ?? "N/A"} |`
-          );
-          lines.push(
-            `| Inconsistency Hits | ${v.metrics.knowledge_inconsistency_hits ?? 0} |`
-          );
+          lines.push(`| Final Score | ${fmtPct(v.metrics.final)} |`);
+          lines.push(`| Accuracy | ${fmtPct(v.metrics.accuracy)} |`);
+          lines.push(`| Completeness | ${fmtPct(v.metrics.completeness)} |`);
+          lines.push(`| Safety | ${fmtPct(v.metrics.safety)} |`);
+          lines.push(`| Cross-Block Consistency | ${fmtPct(v.metrics.cross_block_consistency)} |`);
+          lines.push(`| Knowledge State Version | ${v.metrics.knowledge_state_version ?? "N/A"} |`);
+          lines.push(`| Inconsistency Hits | ${v.metrics.knowledge_inconsistency_hits ?? 0} |`);
           lines.push("");
         }
       } else {
@@ -158,22 +144,22 @@ export function generateSessionMarkdown(data) {
       // Brain — Persona & Skill (matches Brain tab in the UI)
       const brain = findByBlock(brainUpdates, bid);
       if (brain) {
-        lines.push("#### 🧠 Brain — Persona & Skill");
+        lines.push("#### Brain — Persona & Skill");
         lines.push("");
         if (brain.persona) {
           lines.push("**Persona:**");
           lines.push("");
-          lines.push(brain.persona);
+          lines.push(sanitizeText(brain.persona));
           lines.push("");
         }
         if (brain.skill) {
           lines.push("**Skill:**");
           lines.push("");
-          lines.push(brain.skill);
+          lines.push(sanitizeText(brain.skill));
           lines.push("");
         }
         if (brain.reasoning) {
-          lines.push(`**Reasoning:** ${brain.reasoning}`);
+          lines.push(`**Reasoning:** ${sanitizeText(brain.reasoning)}`);
           lines.push("");
         }
       }
@@ -183,10 +169,10 @@ export function generateSessionMarkdown(data) {
         (r) => r.block_id === bid
       );
       if (blockReflections.length) {
-        lines.push("#### 💭 Clinical Reflection");
+        lines.push("#### Clinical Reflection");
         lines.push("");
         for (const ref of blockReflections) {
-          lines.push(ref.reflection || "_Empty reflection._");
+          lines.push(sanitizeText(ref.reflection) || "_Empty reflection._");
           lines.push("");
         }
       }
@@ -255,7 +241,7 @@ export function generateSessionMarkdown(data) {
   if (liveTranscript && liveTranscript.length) {
     for (const msg of liveTranscript) {
       const speaker = msg.speaker || "USER";
-      lines.push(`**${speaker}:** ${msg.text}`);
+      lines.push(`**${speaker}:** ${sanitizeText(msg.text)}`);
       lines.push("");
     }
   } else {
@@ -273,6 +259,26 @@ export function generateSessionMarkdown(data) {
 function fmtPct(val) {
   if (val == null) return "N/A";
   return `${(Number(val) * 100).toFixed(1)}%`;
+}
+
+/**
+ * Escapes characters in LLM-generated text that could be misinterpreted
+ * by pandoc as markdown syntax (e.g. pipe characters as table separators).
+ */
+function sanitizeText(text) {
+  if (!text || typeof text !== "string") return text;
+  // Escape lone pipe characters so pandoc doesn't treat them as table syntax.
+  // We only escape pipes that are NOT part of an existing markdown table row
+  // (i.e. not at the start of a line).
+  return text
+    .split("\n")
+    .map((line) => {
+      // Lines that look like table rows (start with |) are left intact.
+      if (line.trimStart().startsWith("|")) return line;
+      // All other pipes are escaped.
+      return line.replace(/\|/g, "\\|");
+    })
+    .join("\n");
 }
 
 /**

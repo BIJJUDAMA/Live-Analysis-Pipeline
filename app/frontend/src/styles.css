@@ -141,19 +141,12 @@ body {
   gap: 12px;
 }
 
-.exportGroup {
-  display: flex;
-  align-items: center;
-  border: 1px solid var(--line);
-  background: rgba(244, 180, 0, 0.05);
-}
-
 .exportBtn {
   display: flex;
   align-items: center;
   gap: 6px;
-  border: 0;
-  background: transparent;
+  border: 1px solid var(--line);
+  background: rgba(244, 180, 0, 0.08);
   color: var(--accent);
   font-size: 0.72rem;
   font-weight: 700;
@@ -172,23 +165,6 @@ body {
 
 .exportBtn:active {
   background: rgba(244, 180, 0, 0.28);
-}
-
-.pdfBtn {
-  border: 0;
-  border-left: 1px solid var(--line);
-  color: #fb7185;
-  background: rgba(251, 113, 133, 0.08);
-}
-
-.pdfBtn:hover {
-  background: rgba(251, 113, 133, 0.18);
-  border-color: #fb7185;
-  box-shadow: 0 0 12px rgba(251, 113, 133, 0.15);
-}
-
-.pdfBtn:active {
-  background: rgba(251, 113, 133, 0.28);
 }
 
 .feed {
